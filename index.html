@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vote for the Next NS Hub</title>
+<meta name="description" content="Forest City was first. Astana is now. Vote on where Network School builds its next hub. One tap, change your vote any time.">
+<meta property="og:title" content="Vote for the Next NS Hub">
+<meta property="og:description" content="Where should Network School go next? Vote for your city.">
+<meta property="og:image" content="https://ns-hub-vote.vercel.app/embed.png">
+<meta name="fc:miniapp" content='{"version":"1","imageUrl":"https://ns-hub-vote.vercel.app/embed.png","button":{"title":"Vote for your city","action":{"type":"launch_miniapp","name":"Vote for the Next NS Hub","url":"https://ns-hub-vote.vercel.app/","splashImageUrl":"https://ns-hub-vote.vercel.app/splash.png","splashBackgroundColor":"#855DCD"}}}'>
+<style>
+  :root{
+    --purple:#855DCD; --deep:#5B3DF0; --ink:#17131f; --muted:#6f6a80;
+    --line:#e8e4f5; --bg:#fbfaff; --card:#ffffff; --soft:#efe9fd;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --ink:#f2f0fa; --muted:#a49ec2; --line:#2e2a45; --bg:#12101d; --card:#1c1930; --soft:#2a2150; }
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+    background:var(--bg); color:var(--ink); -webkit-font-smoothing:antialiased; }
+  .wrap{ max-width:520px; margin:0 auto; padding:18px 16px 40px; }
+  header{ display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+  h1{ font-size:22px; margin:0; letter-spacing:-.02em; }
+  .sub{ color:var(--muted); font-size:13.5px; margin:4px 0 0; line-height:1.45; }
+  .me{ display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted);
+    background:var(--card); border:1px solid var(--line); border-radius:999px; padding:5px 12px 5px 6px; white-space:nowrap; }
+  .me img,.me .init{ width:26px; height:26px; border-radius:50%; object-fit:cover; }
+  .me .init{ background:var(--purple); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; }
+  .hubs{ display:flex; gap:8px; margin-top:14px; }
+  .hub{ flex:1; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:9px 12px; font-size:12.5px; }
+  .hub b{ display:block; font-size:13.5px; }
+  .hub span{ color:var(--muted); }
+  .hub.now{ border-color:var(--purple); box-shadow:0 0 0 1px var(--purple); }
+  .tallynote{ margin-top:12px; font-size:12px; color:var(--muted); display:flex; justify-content:space-between; align-items:center; }
+  .sample-tag{ font-size:10.5px; font-weight:800; letter-spacing:.08em; color:var(--deep);
+    background:var(--soft); border-radius:6px; padding:2px 6px; }
+  @media (prefers-color-scheme: dark){ .sample-tag{ color:#cdbcf7; } }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px 15px 13px; margin-top:12px; }
+  .photo{ margin:-14px -15px 12px; height:148px; overflow:hidden; border-radius:18px 18px 0 0; background:var(--soft); }
+  .photo img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .card.mine{ border-color:var(--purple); box-shadow:0 0 0 1px var(--purple); }
+  .chead{ display:flex; align-items:center; gap:10px; }
+  .flag{ font-size:26px; line-height:1; }
+  .cname{ font-size:16.5px; font-weight:700; }
+  .cname .ctry{ color:var(--muted); font-weight:600; font-size:13.5px; }
+  .rank{ margin-left:auto; font-size:12px; font-weight:800; color:var(--muted); letter-spacing:.04em; }
+  .pitch{ color:var(--muted); font-size:13.5px; margin-top:5px; line-height:1.45; }
+  .bar{ height:10px; border-radius:999px; background:var(--soft); margin-top:11px; overflow:hidden; }
+  .bar i{ display:block; height:100%; border-radius:999px;
+    background:linear-gradient(90deg,var(--purple),var(--deep)); transition:width .45s ease; }
+  .row{ display:flex; align-items:center; gap:10px; margin-top:11px; }
+  .stack{ display:flex; }
+  .stack img,.stack .init{ width:28px; height:28px; border-radius:50%; object-fit:cover; border:2px solid var(--card); margin-left:-8px; }
+  .stack img:first-child,.stack .init:first-child{ margin-left:0; }
+  .stack .init{ background:var(--purple); color:#fff; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; }
+  .count{ font-size:13.5px; font-weight:600; }
+  .count .dim{ color:var(--muted); font-weight:500; }
+  .vote{ margin-left:auto; appearance:none; border:0; cursor:pointer; font-weight:700; font-size:14px;
+    border-radius:999px; padding:10px 18px; background:var(--soft); color:var(--deep); }
+  @media (prefers-color-scheme: dark){ .vote{ color:#cdbcf7; } }
+  .vote.in{ background:var(--purple); color:#fff; }
+  .vote:active{ transform:scale(.97); }
+  .result{ display:none; margin-top:16px; border-radius:18px; padding:16px; color:#fff;
+    background:linear-gradient(135deg,var(--purple),var(--deep)); }
+  .result.show{ display:block; }
+  .result h2{ margin:0 0 4px; font-size:17px; }
+  .result .rsub{ font-size:13px; color:rgba(255,255,255,.88); line-height:1.45; }
+  .result ol{ margin:12px 0 4px; padding-left:20px; font-size:14.5px; line-height:1.6; }
+  .result .rbtns{ display:flex; gap:8px; margin-top:13px; flex-wrap:wrap; }
+  .result .rbtn{ appearance:none; border:0; cursor:pointer; font-weight:700; font-size:14px;
+    border-radius:999px; padding:11px 18px; background:#fff; color:var(--deep); }
+  .result label.alert{ display:flex; align-items:center; gap:9px; font-size:13.5px; margin-top:13px; cursor:pointer; }
+  .result label.alert input{ width:18px; height:18px; accent-color:#fff; }
+  form.post{ background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px; margin:18px 0 8px; }
+  form.post h3{ margin:0 0 4px; font-size:15px; }
+  form.post p{ margin:0 0 11px; font-size:12.5px; color:var(--muted); line-height:1.45; }
+  form.post input{ width:100%; border:1px solid var(--line); background:var(--bg); color:var(--ink);
+    border-radius:12px; padding:12px 13px; font-size:15px; margin-bottom:9px; outline:none; }
+  form.post input:focus{ border-color:var(--purple); }
+  form.post .two{ display:flex; gap:8px; }
+  .btn{ appearance:none; border:0; cursor:pointer; font-weight:700; border-radius:999px;
+    padding:12px 20px; font-size:15px; background:var(--purple); color:#fff; width:100%; }
+  .btn:active{ transform:scale(.985); }
+  .err{ color:#d33; font-size:13px; margin-top:8px; min-height:16px; }
+  .empty{ color:var(--muted); text-align:center; padding:34px 0; font-size:14px; }
+  .foot{ color:var(--muted); font-size:12px; text-align:center; margin-top:20px; line-height:1.5; }
+  #toast{ position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px);
+    background:var(--ink); color:var(--bg); font-size:14px; font-weight:600; padding:11px 18px;
+    border-radius:999px; opacity:0; pointer-events:none; transition:.25s; max-width:88vw; text-align:center; z-index:9; }
+  #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Vote for the Next NS Hub</h1>
+      <p class="sub">Network School picks a city and builds a hub there. One tap to vote for yours. It is a preference poll, not an election — change your vote any time.</p>
+    </div>
+    <div class="me" id="me"><span class="init">?</span><span>Guest</span></div>
+  </header>
+
+  <div class="hubs">
+    <div class="hub"><b>Forest City, Malaysia</b><span>The first hub</span></div>
+    <div class="hub now"><b>Astana, Kazakhstan</b><span>Current hub — not on the ballot</span></div>
+  </div>
+
+  <div class="tallynote">
+    <span id="tallyTotal">Loading the ballot…</span>
+    <span class="sample-tag">SAMPLE TALLY</span>
+  </div>
+
+  <div id="ballot"><div class="empty">Loading the ballot…</div></div>
+
+  <div class="result" id="result">
+    <h2 id="resultTitle">You voted</h2>
+    <div class="rsub">The standings right now:</div>
+    <ol id="resultTop"></ol>
+    <div class="rbtns">
+      <button class="rbtn" id="castBtn" type="button">Cast your vote</button>
+    </div>
+    <label class="alert"><input type="checkbox" id="leadAlert"> Alert me if my city takes the lead, or a friend votes</label>
+  </div>
+
+  <form class="post" id="nominateForm">
+    <h3>Nominate a city</h3>
+    <p>Missing the right answer? Add it. It joins the ballot with your vote attached.</p>
+    <div class="two">
+      <input id="nomName" maxlength="40" placeholder="City" autocomplete="off">
+      <input id="nomCountry" maxlength="40" placeholder="Country" autocomplete="off">
+    </div>
+    <input id="nomPitch" maxlength="140" placeholder="One-line pitch: why would it work?" autocomplete="off">
+    <button class="btn" type="submit">Add it to the ballot</button>
+    <div class="err" id="nomErr"></div>
+  </form>
+
+  <p class="foot">Sample tally: the seeded numbers are illustrative until real votes replace them.<br>One person, one vote. Campaigning for your city is encouraged.<br>City photos via Pexels photographers (free to use).</p>
+</div>
+<div id="toast"></div>
+
+<script type="module">
+import { sdk } from "https://cdn.jsdelivr.net/npm/@farcaster/miniapp-sdk@0.4.0/+esm";
+
+// Local city photos (ship with the app, in /images). Keyed by city id.
+const PHOTOS = {
+  "bali": "images/bali.jpg",
+  "lisbon": "images/lisbon.jpg",
+  "chiang-mai": "images/chiang-mai.jpg",
+  "buenos-aires": "images/buenos-aires.jpg",
+  "tbilisi": "images/tbilisi.jpg",
+  "cape-town": "images/cape-town.jpg",
+  "da-nang": "images/da-nang.jpg",
+  "mexico-city": "images/mexico-city.jpg"
+};
+
+let me = null;            // {fid, username, display_name, pfp_url}
+let cities = [];
+let totalVotes = 0;
+let myVote = null;        // city id
+let leadAlert = false;
+try { leadAlert = localStorage.getItem("nshub_alert") === "1"; } catch (e) {}
+
+function guestIdentity() {
+  let g = null;
+  try { g = JSON.parse(localStorage.getItem("nshub_guest") || "null"); } catch (e) {}
+  if (!g) {
+    g = { fid: -(1000 + Math.floor(Math.random() * 900000)), username: "guest", display_name: "Guest", pfp_url: "" };
+    try { localStorage.setItem("nshub_guest", JSON.stringify(g)); } catch (e) {}
+  }
+  return g;
+}
+
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2400);
+}
+
+function esc(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function avatar(p) {
+  if (p && p.pfp_url) return '<img src="' + esc(p.pfp_url) + '" alt="">';
+  const n = ((p && (p.display_name || p.username)) || "?").trim().slice(0, 1).toUpperCase();
+  return '<span class="init">' + esc(n) + "</span>";
+}
+
+function renderMe() {
+  const el = document.getElementById("me");
+  if (me && me.fid > 0) {
+    el.innerHTML = avatar(me) + "<span>@" + esc(me.username) + "</span>";
+  } else {
+    el.innerHTML = '<span class="init">?</span><span>Guest</span>';
+  }
+}
+
+function pctText(p) {
+  if (p > 0 && p < 1) return "<1%";
+  return Math.round(p) + "%";
+}
+
+function render() {
+  renderMe();
+  document.getElementById("tallyTotal").textContent =
+    totalVotes ? totalVotes + " votes counted" : "No votes yet";
+  const ballot = document.getElementById("ballot");
+  if (!cities.length) {
+    ballot.innerHTML = '<div class="empty">The ballot is empty. Nominate the first city below.</div>';
+  } else {
+    ballot.innerHTML = cities.map((c, i) => {
+      const mine = myVote === c.id;
+      const stack = (c.voters || []).slice(0, 6).map(avatar).join("");
+      return '<div class="card' + (mine ? " mine" : "") + '">' +
+        (PHOTOS[c.id] ? '<div class="photo"><img src="' + PHOTOS[c.id] + '" alt="' + esc(c.name) + '" loading="lazy"></div>' : "") +
+        '<div class="chead"><span class="flag">' + esc(c.flag || "📍") + '</span>' +
+        '<span class="cname">' + esc(c.name) + (c.country ? ' <span class="ctry">' + esc(c.country) + "</span>" : "") + "</span>" +
+        '<span class="rank">#' + (i + 1) + "</span></div>" +
+        (c.pitch ? '<div class="pitch">' + esc(c.pitch) + "</div>" : "") +
+        (c.nominated_by ? '<div class="pitch">Nominated by @' + esc(c.nominated_by.username) + "</div>" : "") +
+        '<div class="bar"><i style="width:' + Math.max(2, c.pct) + '%"></i></div>' +
+        '<div class="row"><div class="stack">' + stack + '</div>' +
+        '<div class="count">' + c.vote_count + ' <span class="dim">votes · ' + pctText(c.pct) + "</span></div>" +
+        '<button class="vote' + (mine ? " in" : "") + '" data-vote="' + c.id + '">' +
+        (mine ? "✓ Your pick" : "Vote") + "</button></div></div>";
+    }).join("");
+    ballot.querySelectorAll("[data-vote]").forEach(b =>
+      b.addEventListener("click", () => vote(b.getAttribute("data-vote"))));
+  }
+  const res = document.getElementById("result");
+  if (myVote) {
+    const mine = cities.find(c => c.id === myVote);
+    document.getElementById("resultTitle").textContent =
+      "You voted for " + (mine ? mine.name : "your city");
+    document.getElementById("resultTop").innerHTML = cities.slice(0, 3).map(c =>
+      "<li><b>" + esc(c.name) + "</b> — " + c.vote_count + " votes (" + pctText(c.pct) + ")</li>").join("");
+    document.getElementById("leadAlert").checked = leadAlert;
+    res.classList.add("show");
+  } else {
+    res.classList.remove("show");
+  }
+}
+
+async function api(payload) {
+  const r = await fetch("/api/votes", {
+    method: payload ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" },
+    body: payload ? JSON.stringify(payload) : undefined
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+
+function applyStandings(data) {
+  cities = data.cities || [];
+  totalVotes = data.total_votes || 0;
+  if (data.your_vote) myVote = data.your_vote;
+  render();
+}
+
+async function load() {
+  try {
+    const data = await api(null);
+    cities = data.cities || [];
+    totalVotes = data.total_votes || 0;
+    // Recover my vote from the voter lists if the server already has it
+    // (e.g. after a reload inside the host).
+    if (me) {
+      for (const c of cities) {
+        if ((c.voters || []).some(v => v.fid === me.fid && me.fid !== 0)) myVote = c.id;
+      }
+    }
+    render();
+  } catch (e) {
+    document.getElementById("ballot").innerHTML =
+      '<div class="empty">The ballot did not load. Pull to retry.</div>';
+  }
+}
+
+async function vote(cityId) {
+  if (myVote === cityId) { toast("That is already your pick."); return; }
+  const prevLeader = cities.length ? cities[0].id : null;
+  try {
+    const data = await api({ action: "vote", city_id: cityId, user: me });
+    applyStandings(data);
+    const mine = cities.find(c => c.id === cityId);
+    if (leadAlert && cities.length && cities[0].id === cityId && prevLeader !== cityId) {
+      toast(mine.name + " just took the lead.");
+    } else {
+      toast("Vote counted for " + (mine ? mine.name : "your city") + ". Cast it to campaign.");
+    }
+  } catch (e) { toast(e.message); }
+}
+
+async function castVote() {
+  const mine = cities.find(c => c.id === myVote);
+  if (!mine) return;
+  const top = cities.slice(0, 3).map(c => c.name + " " + pctText(c.pct)).join(", ");
+  const text = "I voted for " + mine.name + " for the next @networkschool hub — here's why: " +
+    (mine.pitch || "it just makes sense.") + " Standings: " + top + ". Where would you put it?";
+  const shareUrl = location.origin + "/api/share";
+  try {
+    await sdk.actions.composeCast({ text, embeds: [shareUrl] });
+  } catch (e) {
+    const url = "https://warpcast.com/~/compose?text=" + encodeURIComponent(text) +
+      "&embeds[]=" + encodeURIComponent(shareUrl);
+    try { await sdk.actions.openUrl(url); } catch (e2) { window.open(url, "_blank"); }
+  }
+}
+
+document.getElementById("castBtn").addEventListener("click", castVote);
+document.getElementById("leadAlert").addEventListener("change", (ev) => {
+  leadAlert = ev.target.checked;
+  try { localStorage.setItem("nshub_alert", leadAlert ? "1" : "0"); } catch (e) {}
+  toast(leadAlert ? "Alerts on. We will nudge you on real movement only." : "Alerts off.");
+});
+
+document.getElementById("nominateForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const nameEl = document.getElementById("nomName");
+  const countryEl = document.getElementById("nomCountry");
+  const pitchEl = document.getElementById("nomPitch");
+  const errEl = document.getElementById("nomErr");
+  errEl.textContent = "";
+  try {
+    const data = await api({
+      action: "nominate",
+      name: nameEl.value, country: countryEl.value, pitch: pitchEl.value,
+      user: me
+    });
+    applyStandings(data);
+    nameEl.value = ""; countryEl.value = ""; pitchEl.value = "";
+    toast("On the ballot, with your vote attached. Cast it to campaign.");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (e) {
+    errEl.textContent = e.message;
+  }
+});
+
+(async function init() {
+  me = guestIdentity();
+  renderMe();
+  load();
+  try {
+    const inApp = await sdk.isInMiniApp();
+    if (inApp) {
+      const ctx = await sdk.context;
+      if (ctx && ctx.user) {
+        me = {
+          fid: ctx.user.fid,
+          username: ctx.user.username || "user",
+          display_name: ctx.user.displayName || ctx.user.username || "User",
+          pfp_url: ctx.user.pfpUrl || ""
+        };
+        renderMe();
+        load();
+      }
+    }
+  } catch (e) { /* browser guest mode */ }
+  try { await sdk.actions.ready(); } catch (e) {}
+})();
+</script>
+</body>
+</html>
