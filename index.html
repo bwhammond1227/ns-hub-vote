@@ -227,7 +227,7 @@ function render() {
         label = '<div class="group-label">Suggested cities</div>';
       }
       return label + '<div class="card' + (mine ? " mine" : "") + '">' +
-        ((PHOTOS[c.id] || c.img) ? '<div class="photo"><img src="' + (PHOTOS[c.id] || c.img) + '" alt="' + esc(c.name) + '" loading="lazy"></div>' : "") +
+        ((PHOTOS[c.id] || c.img) ? '<div class="photo"><img src="' + (PHOTOS[c.id] || c.img) + '" alt="' + esc(c.name) + '" loading="lazy" onerror="this.parentNode.remove()"></div>' : "") +
         '<div class="chead"><span class="flag">' + esc(c.flag || "📍") + '</span>' +
         '<span class="cname">' + esc(c.name) + (c.country ? ' <span class="ctry">' + esc(c.country) + "</span>" : "") +
         (c.seeded ? "" : ' <span class="nom-tag">NOMINATED</span>') + "</span>" +
@@ -258,7 +258,8 @@ function render() {
 }
 
 async function api(payload) {
-  const r = await fetch("/api/votes", {
+  const url = payload ? "/api/votes" : ("/api/votes" + (me && me.fid > 0 ? "?fid=" + me.fid : ""));
+  const r = await fetch(url, {
     method: payload ? "POST" : "GET",
     headers: { "Content-Type": "application/json" },
     body: payload ? JSON.stringify(payload) : undefined
@@ -280,6 +281,7 @@ async function load() {
     const data = await api(null);
     cities = data.cities || [];
     totalVotes = data.total_votes || 0;
+    if (data.your_vote) myVote = data.your_vote;
     // Recover my vote from the voter lists if the server already has it
     // (e.g. after a reload inside the host).
     if (me) {
