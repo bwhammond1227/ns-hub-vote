@@ -139,7 +139,7 @@
     <div class="err" id="nomErr"></div>
   </form>
 
-  <p class="foot">The ballot starts with 9 suggested cities, all at zero — every vote you see is real.<br>Nominate a city and it lists above the suggestions. One person, one vote.<br>City photos via Pexels photographers (free to use).</p>
+  <p class="foot">The ballot starts with 9 suggested cities, all at zero — every vote you see is real.<br>Nominate a city and it lists above the suggestions. One person, one vote.<br>City photos via Pexels and Wikimedia photographers (free to use).</p>
 </div>
 <div id="toast"></div>
 
@@ -227,7 +227,7 @@ function render() {
         label = '<div class="group-label">Suggested cities</div>';
       }
       return label + '<div class="card' + (mine ? " mine" : "") + '">' +
-        (PHOTOS[c.id] ? '<div class="photo"><img src="' + PHOTOS[c.id] + '" alt="' + esc(c.name) + '" loading="lazy"></div>' : "") +
+        ((PHOTOS[c.id] || c.img) ? '<div class="photo"><img src="' + (PHOTOS[c.id] || c.img) + '" alt="' + esc(c.name) + '" loading="lazy"></div>' : "") +
         '<div class="chead"><span class="flag">' + esc(c.flag || "📍") + '</span>' +
         '<span class="cname">' + esc(c.name) + (c.country ? ' <span class="ctry">' + esc(c.country) + "</span>" : "") +
         (c.seeded ? "" : ' <span class="nom-tag">NOMINATED</span>') + "</span>" +
