@@ -26,9 +26,28 @@
 const KEY = "hubvote:v1";
 const NEYNAR = "https://api.neynar.com/v2/farcaster";
 
+// San Blas, El Salvador ships pre-loaded as the first community
+// nomination (Ben's pick): seeded: false, 0 votes, and the earliest seq,
+// so it tops the ballot by default. It is NOT a permanent pin — any
+// nomination that strictly passes it in votes ranks above it.
+function defaultSanBlas(seq) {
+  return {
+    id: "san-blas",
+    name: "San Blas",
+    country: "El Salvador",
+    flag: "🇸🇻",
+    pitch: "Surf coast beach town in La Libertad — warm Pacific breaks, black sand, pupusas, and Bitcoin country.",
+    seeded: false,
+    nominated_by: null,
+    seq,
+    votes: []
+  };
+}
+
 // The starting ballot: 8 suggested cities, all at ZERO votes. They carry
 // seeded: true so the standings can keep community nominations ranked
-// above them (see standings()).
+// above them (see standings()). San Blas (seq 0) sits above them; the
+// seeded cities follow at seq 1..8.
 function seed() {
   const defs = [
     ["bali", "Bali", "Indonesia", "🇮🇩",
@@ -49,7 +68,8 @@ function seed() {
       "Americas time zones, world-class food scene, huge airport hub."]
   ];
   return {
-    cities: defs.map(d => ({
+    next_seq: 9,
+    cities: [defaultSanBlas(0)].concat(defs.map((d, i) => ({
       id: d[0],
       name: d[1],
       country: d[2],
@@ -57,8 +77,9 @@ function seed() {
       pitch: d[4],
       seeded: true,
       nominated_by: null,
+      seq: i + 1,
       votes: []
-    }))
+    })))
   };
 }
 
@@ -74,6 +95,31 @@ function normalize(doc) {
     delete c.sample;
     delete c.sample_count;
     c.votes = (c.votes || []).filter(v => v && v.fid !== 0);
+  }
+  // Insertion order: older docs have no seq — assign in array order so
+  // existing ballots keep their relative order, then keep the counter
+  // ahead of every assigned seq.
+  let maxSeq = -1;
+  for (const c of doc.cities) {
+    if (typeof c.seq === "number" && isFinite(c.seq)) {
+      if (c.seq > maxSeq) maxSeq = c.seq;
+    }
+  }
+  for (const c of doc.cities) {
+    if (typeof c.seq !== "number" || !isFinite(c.seq)) c.seq = ++maxSeq;
+  }
+  if (typeof doc.next_seq !== "number" || !isFinite(doc.next_seq) || doc.next_seq <= maxSeq) {
+    doc.next_seq = maxSeq + 1;
+  }
+  // The default San Blas nomination ships with the app: inject it into
+  // stored docs that predate it, with a seq below every existing city so
+  // it leads the nominated group on ties. Real votes and other
+  // nominations are untouched. If someone already nominated a city named
+  // San Blas, that entry IS San Blas — leave it alone.
+  const hasSanBlas = doc.cities.some(c => c.id === "san-blas" || slug(c.name) === "san-blas");
+  if (!hasSanBlas) {
+    const minSeq = doc.cities.reduce((m, c) => Math.min(m, c.seq), 0);
+    doc.cities.unshift(defaultSanBlas(minSeq - 1));
   }
   return doc;
 }
@@ -179,6 +225,7 @@ function pubCity(city, total) {
     flag: city.flag || "",
     pitch: city.pitch || "",
     seeded: !!city.seeded,
+    seq: typeof city.seq === "number" ? city.seq : 0,
     sample: false,
     nominated_by: city.nominated_by || null,
     voters: (city.votes || []).slice(0, 8),
@@ -189,13 +236,16 @@ function pubCity(city, total) {
 
 // Standings order (Ben's rule): community nominations ALWAYS rank above
 // the seeded suggestion cities, regardless of vote counts. Within each
-// group, order is votes descending, then name.
+// group, order is votes descending, ties broken by insertion order
+// (seq ascending) — so the pre-loaded San Blas (earliest seq) leads the
+// nominations until another nomination strictly passes it in votes.
 function standings(doc) {
   const total = doc.cities.reduce((s, c) => s + countOf(c), 0);
   const cities = doc.cities.map(c => pubCity(c, total))
     .sort((a, b) =>
       (a.seeded ? 1 : 0) - (b.seeded ? 1 : 0) ||
       b.vote_count - a.vote_count ||
+      a.seq - b.seq ||
       a.name.localeCompare(b.name));
   return { cities, total_votes: total, sample: false };
 }
@@ -280,6 +330,9 @@ module.exports = async (req, res) => {
       let id = slug(name) || ("city" + Date.now().toString(36));
       if (doc.cities.some(c => c.id === id)) id = id + "-" + Date.now().toString(36);
       removeVoteEverywhere(doc, user);
+      if (typeof doc.next_seq !== "number" || !isFinite(doc.next_seq)) {
+        doc.next_seq = doc.cities.reduce((m, c) => Math.max(m, typeof c.seq === "number" ? c.seq : -1), -1) + 1;
+      }
       doc.cities.push({
         id,
         name,
@@ -288,6 +341,7 @@ module.exports = async (req, res) => {
         pitch,
         seeded: false,
         nominated_by: user,
+        seq: doc.next_seq++,
         votes: [user]
       });
       await saveDoc(doc);
