@@ -3,6 +3,8 @@
 // counts, plus a "Vote for your city" pill at the bottom. Used as the single
 // image embed when someone casts their vote; tapping it opens the app (the
 // cast embeds /api/share, whose embed image is this card).
+// The top 3 come straight from /api/votes order, which ranks community
+// nominations above the seeded suggestion cities — same as the ballot.
 
 // @vercel/og is ESM-only: loaded with a dynamic import inside the handler.
 
@@ -49,7 +51,9 @@ module.exports = async (req, res) => {
   } catch (e) { /* render the generic card */ }
 
   const top = cities.slice(0, 3);
-  const max = top.length ? top[0].vote_count : 0;
+  // Bars scale to the largest count in the top 3 (not necessarily the
+  // first row: a 1-vote nomination can rank above a 50-vote suggestion).
+  const max = top.length ? Math.max.apply(null, top.map(c => c.vote_count)) : 0;
 
   const tree = h("div", {
     width: 1200, height: 800, display: "flex", flexDirection: "column",

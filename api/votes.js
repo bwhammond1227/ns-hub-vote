@@ -1,8 +1,11 @@
 // Vote for the Next NS Hub — ballot API.
-// GET  /api/votes → { cities: [...], total_votes, sample: true }
-//   Each city: { id, name, country, flag, pitch, sample, nominated_by,
-//                votes: [voter...], vote_count, pct }
-//   Sorted by vote_count desc (the standings).
+// GET  /api/votes → { cities: [...], total_votes, sample: false }
+//   Each city: { id, name, country, flag, pitch, seeded, nominated_by,
+//                voters: [voter...], vote_count, pct }
+//   Standings order: community-nominated cities first (votes desc within
+//   the group), then the seeded suggestion cities (votes desc within the
+//   group). The 8 seeded cities start at 0 votes — every count shown is a
+//   real vote.
 // POST /api/votes {action:"vote",     city_id, user}  — cast or SWITCH the
 //   caller's single vote to that city (removed from any other city).
 // POST /api/votes {action:"nominate", name, country, pitch, user} — adds a
@@ -23,60 +26,56 @@
 const KEY = "hubvote:v1";
 const NEYNAR = "https://api.neynar.com/v2/farcaster";
 
-// Sample people used to seed the tally. Clearly fictional; the UI labels the
-// seeded numbers "Sample tally" and sample accounts carry a (sample) tag.
-const SAMPLE_PEOPLE = [
-  { fid: 0, username: "sample_maya", display_name: "Maya (sample)", pfp_url: "" },
-  { fid: 0, username: "sample_tom", display_name: "Tom (sample)", pfp_url: "" },
-  { fid: 0, username: "sample_priya", display_name: "Priya (sample)", pfp_url: "" },
-  { fid: 0, username: "sample_leo", display_name: "Leo (sample)", pfp_url: "" },
-  { fid: 0, username: "sample_sana", display_name: "Sana (sample)", pfp_url: "" },
-  { fid: 0, username: "sample_kenji", display_name: "Kenji (sample)", pfp_url: "" },
-  { fid: 0, username: "sample_ana", display_name: "Ana (sample)", pfp_url: "" },
-  { fid: 0, username: "sample_omar", display_name: "Omar (sample)", pfp_url: "" }
-];
-
-// Deterministic pseudo-spread of sample voters across a city, so avatar
-// stacks look real without storing dozens of fake voter records per city.
-function sampleVoters(cityIndex, count) {
-  const shown = Math.min(count, SAMPLE_PEOPLE.length);
-  const out = [];
-  for (let i = 0; i < shown; i++) out.push(SAMPLE_PEOPLE[(cityIndex * 3 + i) % SAMPLE_PEOPLE.length]);
-  return out;
-}
-
+// The starting ballot: 8 suggested cities, all at ZERO votes. They carry
+// seeded: true so the standings can keep community nominations ranked
+// above them (see standings()).
 function seed() {
   const defs = [
     ["bali", "Bali", "Indonesia", "🇮🇩",
-      "Cheap, warm, surf at lunch, and a builder scene that already exists.", 42],
+      "Cheap, warm, surf at lunch, and a builder scene that already exists."],
     ["lisbon", "Lisbon", "Portugal", "🇵🇹",
-      "EU base, easy visas, good flights to everywhere, ocean and pastéis.", 38],
+      "EU base, easy visas, good flights to everywhere, ocean and pastéis."],
     ["chiang-mai", "Chiang Mai", "Thailand", "🇹🇭",
-      "Lowest burn in Asia, huge nomad infrastructure, mountains up the road.", 31],
+      "Lowest burn in Asia, huge nomad infrastructure, mountains up the road."],
     ["buenos-aires", "Buenos Aires", "Argentina", "🇦🇷",
-      "Big-city energy on a weak peso, late dinners, US-friendly time zones.", 24],
+      "Big-city energy on a weak peso, late dinners, US-friendly time zones."],
     ["tbilisi", "Tbilisi", "Georgia", "🇬🇪",
-      "One-year visa-free for most passports, cheap, mountains and wine country.", 19],
+      "One-year visa-free for most passports, cheap, mountains and wine country."],
     ["cape-town", "Cape Town", "South Africa", "🇿🇦",
-      "Summer while the north freezes, surf and Table Mountain, English everywhere.", 17],
+      "Summer while the north freezes, surf and Table Mountain, English everywhere."],
     ["da-nang", "Da Nang", "Vietnam", "🇻🇳",
-      "Beach city prices, fast-growing, an hour from everywhere in SE Asia.", 12],
+      "Beach city prices, fast-growing, an hour from everywhere in SE Asia."],
     ["mexico-city", "Mexico City", "Mexico", "🇲🇽",
-      "Americas time zones, world-class food scene, huge airport hub.", 9]
+      "Americas time zones, world-class food scene, huge airport hub."]
   ];
   return {
-    cities: defs.map((d, i) => ({
+    cities: defs.map(d => ({
       id: d[0],
       name: d[1],
       country: d[2],
       flag: d[3],
       pitch: d[4],
-      sample: true,
-      sample_count: d[5],
+      seeded: true,
       nominated_by: null,
-      votes: sampleVoters(i, d[5])
+      votes: []
     }))
   };
+}
+
+// Docs written by the old build carried fake sample counts (sample_count
+// plus fid-0 "sample" voters). Normalize any loaded doc to the new rules:
+// seeded flag derived from the old sample flag, sample counts and sample
+// voters stripped. Real votes and nominations are preserved, so a stored
+// doc never needs manual clearing for this change.
+function normalize(doc) {
+  if (!doc || !Array.isArray(doc.cities)) return seed();
+  for (const c of doc.cities) {
+    if (c.seeded === undefined) c.seeded = c.nominated_by ? false : true;
+    delete c.sample;
+    delete c.sample_count;
+    c.votes = (c.votes || []).filter(v => v && v.fid !== 0);
+  }
+  return doc;
 }
 
 // ---------- storage ----------
@@ -102,7 +101,7 @@ async function loadDoc() {
   if (env) {
     const out = await redisCmd(env, ["GET", KEY]);
     if (out && out.result) {
-      try { return JSON.parse(out.result); } catch (e) { /* fall through to seed */ }
+      try { return normalize(JSON.parse(out.result)); } catch (e) { /* fall through to seed */ }
     }
     const doc = seed();
     await redisCmd(env, ["SET", KEY, JSON.stringify(doc)]);
@@ -111,7 +110,7 @@ async function loadDoc() {
   if (!memDoc) {
     try {
       const fs = require("fs");
-      memDoc = JSON.parse(fs.readFileSync("/tmp/ns-hub-vote.json", "utf8"));
+      memDoc = normalize(JSON.parse(fs.readFileSync("/tmp/ns-hub-vote.json", "utf8")));
     } catch (e) {
       memDoc = seed();
     }
@@ -161,18 +160,14 @@ async function resolveUser(user) {
   }
 }
 
-// A real (non-sample) voter matches by fid; guests carry a stable negative
-// fid from localStorage, sample voters are fid 0 and never match.
+// A voter matches by fid; guests carry a stable negative fid from
+// localStorage, fid 0 is never a real voter.
 function isSameVoter(v, user) {
   return user.fid !== 0 && v.fid === user.fid;
 }
 
-function realVotes(city) {
-  return city.votes.filter(v => v.fid !== 0);
-}
-
 function countOf(city) {
-  return (city.sample_count || 0) + realVotes(city).length;
+  return (city.votes || []).length;
 }
 
 function pubCity(city, total) {
@@ -183,21 +178,26 @@ function pubCity(city, total) {
     country: city.country,
     flag: city.flag || "",
     pitch: city.pitch || "",
-    sample: !!city.sample,
+    seeded: !!city.seeded,
+    sample: false,
     nominated_by: city.nominated_by || null,
-    // Avatar stack: real voters first (they are the social proof), then a
-    // few sample faces so seeded cities do not look empty.
-    voters: realVotes(city).concat(city.votes.filter(v => v.fid === 0)).slice(0, 8),
+    voters: (city.votes || []).slice(0, 8),
     vote_count: count,
     pct: total > 0 ? Math.round((count / total) * 1000) / 10 : 0
   };
 }
 
+// Standings order (Ben's rule): community nominations ALWAYS rank above
+// the seeded suggestion cities, regardless of vote counts. Within each
+// group, order is votes descending, then name.
 function standings(doc) {
   const total = doc.cities.reduce((s, c) => s + countOf(c), 0);
   const cities = doc.cities.map(c => pubCity(c, total))
-    .sort((a, b) => b.vote_count - a.vote_count || a.name.localeCompare(b.name));
-  return { cities, total_votes: total, sample: true };
+    .sort((a, b) =>
+      (a.seeded ? 1 : 0) - (b.seeded ? 1 : 0) ||
+      b.vote_count - a.vote_count ||
+      a.name.localeCompare(b.name));
+  return { cities, total_votes: total, sample: false };
 }
 
 function removeVoteEverywhere(doc, user) {
@@ -286,8 +286,7 @@ module.exports = async (req, res) => {
         country,
         flag: "",
         pitch,
-        sample: false,
-        sample_count: 0,
+        seeded: false,
         nominated_by: user,
         votes: [user]
       });
