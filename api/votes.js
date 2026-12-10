@@ -4,7 +4,7 @@
 //                voters: [voter...], vote_count, pct }
 //   Standings order: community-nominated cities first (votes desc within
 //   the group), then the seeded suggestion cities (votes desc within the
-//   group). The 8 seeded cities start at 0 votes — every count shown is a
+//   group). The 9 seeded cities start at 0 votes — every count shown is a
 //   real vote.
 // POST /api/votes {action:"vote",     city_id, user}  — cast or SWITCH the
 //   caller's single vote to that city (removed from any other city).
@@ -44,16 +44,23 @@ function defaultSanBlas(seq) {
   };
 }
 
-// The starting ballot: 8 suggested cities, all at ZERO votes. They carry
+// Montevideo, Uruguay is the third suggested city (Ben's pick): seeded,
+// 0 votes, slotted between Lisbon and Chiang Mai. Stored docs that
+// predate it gain it in normalize() at the same position.
+const MONTEVIDEO = ["montevideo", "Montevideo", "Uruguay", "🇺🇾",
+  "Miles of Rambla waterfront, Ciudad Vieja soul, mate at sunset — South America's chillest capital."];
+
+// The starting ballot: 9 suggested cities, all at ZERO votes. They carry
 // seeded: true so the standings can keep community nominations ranked
 // above them (see standings()). San Blas (seq 0) sits above them; the
-// seeded cities follow at seq 1..8.
+// seeded cities follow at seq 1..9.
 function seed() {
   const defs = [
     ["bali", "Bali", "Indonesia", "🇮🇩",
       "Cheap, warm, surf at lunch, and a builder scene that already exists."],
     ["lisbon", "Lisbon", "Portugal", "🇵🇹",
       "EU base, easy visas, good flights to everywhere, ocean and pastéis."],
+    MONTEVIDEO,
     ["chiang-mai", "Chiang Mai", "Thailand", "🇹🇭",
       "Lowest burn in Asia, huge nomad infrastructure, mountains up the road."],
     ["buenos-aires", "Buenos Aires", "Argentina", "🇦🇷",
@@ -68,7 +75,7 @@ function seed() {
       "Americas time zones, world-class food scene, huge airport hub."]
   ];
   return {
-    next_seq: 9,
+    next_seq: defs.length + 1,
     cities: [defaultSanBlas(0)].concat(defs.map((d, i) => ({
       id: d[0],
       name: d[1],
@@ -120,6 +127,40 @@ function normalize(doc) {
   if (!hasSanBlas) {
     const minSeq = doc.cities.reduce((m, c) => Math.min(m, c.seq), 0);
     doc.cities.unshift(defaultSanBlas(minSeq - 1));
+  }
+  // Montevideo ships as the third suggested city: stored docs that
+  // predate it gain it between the 2nd and 3rd seeded cities (by seq),
+  // with a midpoint seq so nothing else has to move. Real votes and
+  // nominations are untouched. If someone already nominated a city
+  // named Montevideo, that entry IS Montevideo — leave it alone.
+  const hasMontevideo = doc.cities.some(c => c.id === "montevideo" || slug(c.name) === "montevideo");
+  if (!hasMontevideo) {
+    const seeded = doc.cities.filter(c => c.seeded)
+      .sort((a, b) => a.seq - b.seq);
+    let mvSeq;
+    if (seeded.length >= 3) {
+      const lo = seeded[1].seq, hi = seeded[2].seq;
+      if (hi - lo > 0.001) {
+        mvSeq = lo + (hi - lo) / 2;
+      } else {
+        // No room between the 2nd and 3rd suggestions: renumber the
+        // seeded group in its current order with wide gaps (seqs only
+        // break ties within a group, so nothing else changes).
+        seeded.forEach((c, i) => { c.seq = (i + 1) * 10; });
+        mvSeq = 25;
+      }
+    } else if (seeded.length) {
+      mvSeq = seeded[seeded.length - 1].seq + 1;
+    } else {
+      mvSeq = doc.next_seq;
+    }
+    doc.cities.push({
+      id: MONTEVIDEO[0], name: MONTEVIDEO[1], country: MONTEVIDEO[2],
+      flag: MONTEVIDEO[3], pitch: MONTEVIDEO[4],
+      seeded: true, nominated_by: null, seq: mvSeq, votes: []
+    });
+    const maxSeq = doc.cities.reduce((m, c) => Math.max(m, c.seq), -Infinity);
+    if (doc.next_seq <= maxSeq) doc.next_seq = Math.floor(maxSeq) + 1;
   }
   return doc;
 }
