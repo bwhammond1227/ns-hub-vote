@@ -266,6 +266,7 @@ function pubCity(city, total) {
     flag: city.flag || "",
     pitch: city.pitch || "",
     seeded: !!city.seeded,
+    img: city.img || null,
     seq: typeof city.seq === "number" ? city.seq : 0,
     sample: false,
     nominated_by: city.nominated_by || null,
@@ -301,6 +302,51 @@ function slug(s) {
   return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 }
 
+// ---------- nomination photos ----------
+// When a city is nominated, auto-fetch a real photo for its card: the
+// place's Wikipedia/Wikimedia image first, Openverse as a fallback.
+// Stored on the city record as `img`; `img_tried` stops repeat lookups
+// for places with no findable photo.
+async function fetchJson(url, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms || 2500);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, headers: { "User-Agent": "NSHubVote/1.0 (Farcaster mini app)" } });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) { return null; } finally { clearTimeout(t); }
+}
+
+async function fetchCityImage(name, country) {
+  const tries = [];
+  if (country) tries.push(name + ", " + country);
+  tries.push(name);
+  for (const q of tries) {
+    const s = await fetchJson("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(q.replace(/ /g, "_")), 2500);
+    if (s && s.type !== "disambiguation") {
+      const thumb = s.thumbnail && s.thumbnail.source;
+      if (thumb) return thumb.replace(/\/(\d+)px-/, "/800px-");
+      if (s.originalimage && s.originalimage.source) return s.originalimage.source;
+    }
+  }
+  const ov = await fetchJson("https://api.openverse.org/v1/images/?page_size=1&license_type=all&filter_dead=false&q=" + encodeURIComponent((name + " " + (country || "") + " city").trim()), 2500);
+  if (ov && ov.results && ov.results[0] && ov.results[0].url) return ov.results[0].url;
+  return null;
+}
+
+async function ensureImages(doc) {
+  let changed = false;
+  for (const c of doc.cities) {
+    if (!c.seeded && !c.img && !c.img_tried) {
+      c.img_tried = true;
+      changed = true;
+      const img = await fetchCityImage(c.name, c.country);
+      if (img) c.img = img;
+    }
+  }
+  if (changed) await saveDoc(doc);
+}
+
 // ---------- handler ----------
 module.exports = async (req, res) => {
   res.setHeader("Content-Type", "application/json");
@@ -308,6 +354,7 @@ module.exports = async (req, res) => {
     const doc = await loadDoc();
 
     if (req.method === "GET") {
+      await ensureImages(doc);
       res.status(200).send(JSON.stringify(standings(doc)));
       return;
     }
@@ -374,7 +421,7 @@ module.exports = async (req, res) => {
       if (typeof doc.next_seq !== "number" || !isFinite(doc.next_seq)) {
         doc.next_seq = doc.cities.reduce((m, c) => Math.max(m, typeof c.seq === "number" ? c.seq : -1), -1) + 1;
       }
-      doc.cities.push({
+      const city = {
         id,
         name,
         country,
@@ -383,8 +430,11 @@ module.exports = async (req, res) => {
         seeded: false,
         nominated_by: user,
         seq: doc.next_seq++,
-        votes: [user]
-      });
+        votes: [user],
+        img_tried: true
+      };
+      city.img = await fetchCityImage(name, country);
+      doc.cities.push(city);
       await saveDoc(doc);
       const out = standings(doc);
       out.your_vote = id;
