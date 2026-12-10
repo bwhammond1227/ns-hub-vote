@@ -324,9 +324,12 @@ async function fetchCityImage(name, country) {
   for (const q of tries) {
     const s = await fetchJson("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(q.replace(/ /g, "_")), 2500);
     if (s && s.type !== "disambiguation") {
+      // Use Wikipedia's own thumbnail URL exactly as given: it is sized
+      // to the source image. Rewriting the width up (e.g. to 800px)
+      // makes Wikimedia return HTTP 400 for small source images.
       const thumb = s.thumbnail && s.thumbnail.source;
-      if (thumb) return thumb.replace(/\/(\d+)px-/, "/800px-");
-      if (s.originalimage && s.originalimage.source) return s.originalimage.source;
+      if (thumb) return thumb.split("?")[0];
+      if (s.originalimage && s.originalimage.source) return s.originalimage.source.split("?")[0];
     }
   }
   const ov = await fetchJson("https://api.openverse.org/v1/images/?page_size=1&license_type=all&filter_dead=false&q=" + encodeURIComponent((name + " " + (country || "") + " city").trim()), 2500);
@@ -337,8 +340,11 @@ async function fetchCityImage(name, country) {
 async function ensureImages(doc) {
   let changed = false;
   for (const c of doc.cities) {
-    if (!c.seeded && !c.img && !c.img_tried) {
-      c.img_tried = true;
+    // img_v 2 = fetched with the fixed thumbnail logic. Anything older
+    // (missing, or stored by the v1 upscaling logic that produced
+    // broken 800px URLs) is re-fetched once.
+    if (!c.seeded && c.img_v !== 2) {
+      c.img_v = 2;
       changed = true;
       const img = await fetchCityImage(c.name, c.country);
       if (img) c.img = img;
@@ -355,7 +361,21 @@ module.exports = async (req, res) => {
 
     if (req.method === "GET") {
       await ensureImages(doc);
-      res.status(200).send(JSON.stringify(standings(doc)));
+      const out = standings(doc);
+      // Server-side "your vote" recovery: the client passes its FID and
+      // gets its current pick back, instead of scanning the (truncated)
+      // voter lists in the browser.
+      let fid = 0;
+      if (req.query && req.query.fid) fid = Number(req.query.fid) || 0;
+      if (!fid && req.url) {
+        const m = String(req.url).match(/[?&]fid=(\d+)/);
+        if (m) fid = Number(m[1]) || 0;
+      }
+      if (fid > 0) {
+        const mine = doc.cities.find(c => (c.votes || []).some(v => Number(v.fid) === fid));
+        if (mine) out.your_vote = mine.id;
+      }
+      res.status(200).send(JSON.stringify(out));
       return;
     }
 
@@ -431,7 +451,7 @@ module.exports = async (req, res) => {
         nominated_by: user,
         seq: doc.next_seq++,
         votes: [user],
-        img_tried: true
+        img_v: 2
       };
       city.img = await fetchCityImage(name, country);
       doc.cities.push(city);
